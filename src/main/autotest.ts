@@ -47,7 +47,10 @@ app.whenReady().then(async () => {
   const { crearVentana, esperarReporte } = await import('./ventanas')
   registrarIpc()
   try {
-    const est = await h.sistema.estado()
+    // Primera ejecución: la app espera que se elija la base de datos.
+    const inicial = await h.sistema.estado()
+    igual('primera ejecución pendiente', inicial.pendiente, true)
+    const est = await h.sistema.configurarInicial({ modo: 'embebido' })
     if (!est.listo) throw new Error(`BD no lista: ${est.error}`)
     ok(`BD: ${est.detalle}`)
 
@@ -210,6 +213,26 @@ app.whenReady().then(async () => {
       igual('segunda importación: nuevos', r2.crear, 0)
       igual('total equipos tras 2 importaciones', (await h.equipos.listar()).length, 3 + 1508)
     }
+
+    // Usuarios: admin creado desde instalacion.json, login, reglas de administración.
+    const { leerInstalacion } = await import('./instalacion')
+    const adm = leerInstalacion().admin
+    await debeFallar('login con clave incorrecta', () => h.auth.iniciar({ usuario: adm.usuario, password: 'mala' }), 'incorrectos')
+    const s = await h.auth.iniciar({ usuario: adm.usuario.toUpperCase(), password: adm.password })
+    igual('login admin del instalador', [s.usuario, s.rol], [adm.usuario, 'admin'])
+    const lp = await h.usuarios.guardar({ datos: { usuario: 'LPerez', nombre: 'Luis Pérez', rol: 'usuario', password: 'mecanico1' } })
+    igual('usuario en minúsculas', lp.usuario, 'lperez')
+    await debeFallar('usuario repetido', () => h.usuarios.guardar({ datos: { usuario: 'lperez', nombre: 'Otro', rol: 'usuario', password: 'xxxxxx' } }), 'Ya existe')
+    await debeFallar('crear sin contraseña', () => h.usuarios.guardar({ datos: { usuario: 'sinclave', nombre: 'X', rol: 'usuario' } }), 'contraseña')
+    await debeFallar('quitar el único admin', () => h.usuarios.guardar({ id: s.id, datos: { usuario: adm.usuario, nombre: 'A', rol: 'usuario', activo: true } }), 'al menos un administrador')
+    await h.usuarios.guardar({ id: lp.id, datos: { usuario: 'lperez', nombre: 'Luis Pérez', rol: 'usuario', activo: false } })
+    await debeFallar('usuario inactivo no entra', () => h.auth.iniciar({ usuario: 'lperez', password: 'mecanico1' }), 'desactivado')
+    await h.usuarios.guardar({ id: lp.id, datos: { usuario: 'lperez', nombre: 'Luis Pérez', rol: 'usuario', activo: true } })
+    igual('login usuario', (await h.auth.iniciar({ usuario: 'lperez', password: 'mecanico1' })).rol, 'usuario')
+    await debeFallar('cambiar clave con actual mala', () => h.auth.cambiarPassword({ actual: 'nop', nueva: 'nueva123', repetir: 'nueva123' }), 'actual')
+    await h.auth.cambiarPassword({ actual: 'mecanico1', nueva: 'nueva123', repetir: 'nueva123' })
+    igual('login con clave nueva', (await h.auth.iniciar({ usuario: 'lperez', password: 'nueva123' })).usuario, 'lperez')
+    await h.auth.iniciar({ usuario: adm.usuario, password: adm.password }) // las capturas van con el admin
 
     // PDF del reporte
     app.on('web-contents-created', (_, wc) =>

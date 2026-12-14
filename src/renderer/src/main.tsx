@@ -2,7 +2,9 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Route, Routes } from 'react-router-dom'
 import { Loader2, ServerCrash, Wrench } from 'lucide-react'
-import type { EstadoSistema } from '@shared/dominio'
+import type { EstadoSistema, Sesion } from '@shared/dominio'
+import { Bienvenida, Login } from './pages/Acceso'
+import { Usuarios } from './pages/Usuarios'
 import { api } from './lib/api'
 import { Layout } from './components/Layout'
 import { Toasts } from './components/Toasts'
@@ -21,11 +23,18 @@ import './index.css'
 
 function App() {
   const [sistema, setSistema] = useState<EstadoSistema | null>(null)
+  // undefined = consultando; null = sin sesión.
+  const [sesion, setSesion] = useState<Sesion | null | undefined>(undefined)
   useEffect(() => {
     api.sistema.estado().then(setSistema)
   }, [])
+  useEffect(() => {
+    if (sistema?.listo) api.auth.sesion().then(setSesion)
+  }, [sistema?.listo])
 
-  if (!sistema)
+  if (sistema?.pendiente) return <Bienvenida onListo={setSistema} />
+
+  if (!sistema || (sistema.listo && sesion === undefined))
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-slate-900 text-slate-300">
         <span className="rounded-xl bg-amber-500 p-3 text-slate-950">
@@ -51,11 +60,20 @@ function App() {
       </div>
     )
 
+  if (!sesion) return <Login sistema={sistema} onIniciar={setSesion} />
+
+  const admin = sesion.rol === 'admin'
+  async function cerrarSesion() {
+    await api.auth.cerrar()
+    location.hash = '#/'
+    setSesion(null)
+  }
+
   return (
     <HashRouter>
       <Routes>
         <Route path="/reporte/:id" element={<Reporte />} />
-        <Route element={<Layout sistema={sistema} />}>
+        <Route element={<Layout sistema={sistema} sesion={sesion} onCerrarSesion={cerrarSesion} />}>
           <Route index element={<Panel />} />
           <Route path="equipos" element={<Equipos />} />
           <Route path="equipos/nuevo" element={<EquipoFormulario />} />
@@ -66,7 +84,8 @@ function App() {
           <Route path="ordenes/nueva" element={<NuevaOrden />} />
           <Route path="ordenes/:id" element={<OrdenDetalleVista />} />
           <Route path="catalogos" element={<Catalogos />} />
-          <Route path="ajustes" element={<Ajustes />} />
+          {admin && <Route path="ajustes" element={<Ajustes />} />}
+          {admin && <Route path="usuarios" element={<Usuarios sesion={sesion} />} />}
         </Route>
       </Routes>
     </HashRouter>

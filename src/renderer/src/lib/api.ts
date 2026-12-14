@@ -19,7 +19,11 @@ export const api = new Proxy({} as Api, {
       {
         get: (_, funcion: string) => async (arg?: unknown) => {
           const r = (await window.puente.invocar(`${modulo}.${funcion}`, arg)) as Respuesta
-          if (!r.ok) throw new ApiError(r.error, r.campos)
+          if (!r.ok) {
+            // Sesión perdida (p. ej. el admin desactivó al usuario): volver al login.
+            if (r.campos?._sesion) location.reload()
+            throw new ApiError(r.error, r.campos)
+          }
           return r.data
         }
       }

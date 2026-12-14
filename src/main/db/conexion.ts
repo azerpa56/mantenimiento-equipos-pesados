@@ -11,6 +11,7 @@ import { carpetaDatosEmbebidos, leerConfig, type Config } from '../config'
 import { ReglaNegocio } from '../errores'
 import { rutaPgCtl } from '../rutas'
 import { migrar } from './migrar'
+import { asegurarAdmin } from '../servicios/usuarios'
 
 // NUMERIC y COUNT(*) llegan como texto por defecto; DATE se deja como 'YYYY-MM-DD'
 // para no sufrir corrimientos de zona horaria.
@@ -123,17 +124,30 @@ export async function probarExterno(c: ConfigExterno): Promise<string> {
   }
 }
 
+/**
+ * Vuelve a arrancar con la configuración actual (tras la pantalla de bienvenida).
+ * Solo se usa cuando todavía no había conexión: no detiene nada que esté en marcha.
+ */
+export function reintentarArranque(): Promise<EstadoSistema> {
+  if (pool) return iniciarBaseDatos()
+  arranque = null
+  return iniciarBaseDatos()
+}
+
 async function arrancar(): Promise<EstadoSistema> {
   const cfg = leerConfig()
+  if (!cfg.configurado) return { listo: false, pendiente: true, modo: cfg.modo, detalle: '' }
   try {
     if (cfg.modo === 'externo' && cfg.externo) {
       const x = cfg.externo
       pool = await conectarExterno(x)
       await migrar(pool)
-      return { listo: true, modo: 'externo', detalle: `${x.usuario}@${x.host}:${x.puerto}/${x.baseDatos}` }
+      await asegurarAdmin(pool)
+      return { listo: true, modo: 'externo', detalle: `${x.host}:${x.puerto}/${x.baseDatos}` }
     }
     pool = await arrancarEmbebido(cfg)
     await migrar(pool)
+    await asegurarAdmin(pool)
     return { listo: true, modo: 'embebido', detalle: `PostgreSQL local, puerto ${cfg.embebido.puerto}` }
   } catch (e) {
     await pool?.end().catch(() => {})

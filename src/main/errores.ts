@@ -27,7 +27,8 @@ const UNICOS: Record<string, [string, string]> = {
   equipos_placa_key: ['placa', 'Ya existe un equipo con esa placa'],
   repuestos_codigo_key: ['codigo', 'Ya existe un repuesto con ese código'],
   categorias_equipo_nombre_key: ['nombre', 'Ya existe una categoría con ese nombre'],
-  frentes_trabajo_nombre_key: ['nombre', 'Ya existe un frente con ese nombre']
+  frentes_trabajo_nombre_key: ['nombre', 'Ya existe un frente con ese nombre'],
+  usuarios_usuario_key: ['usuario', 'Ya existe un usuario con ese nombre de usuario']
 }
 
 export function traducirError(e: unknown): { ok: false; error: string; campos?: Record<string, string> } {

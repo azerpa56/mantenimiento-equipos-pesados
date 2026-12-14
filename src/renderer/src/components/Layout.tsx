@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { BookOpen, ClipboardList, Database, Gauge, LayoutDashboard, Settings, Truck, Wrench } from 'lucide-react'
-import type { EstadoSistema } from '@shared/dominio'
+import { BookOpen, ClipboardList, Cloud, Database, Gauge, KeyRound, LayoutDashboard, LogOut, Settings, Truck, UserRound, Users, Wrench } from 'lucide-react'
+import { ETIQUETA_ROL, type EstadoSistema, type Sesion } from '@shared/dominio'
+import { CambiarPasswordModal } from '../pages/Usuarios'
 import { cx } from './ui'
 
 const NAV = [
@@ -9,10 +11,12 @@ const NAV = [
   { to: '/equipos', etiqueta: 'Equipos', icono: Truck },
   { to: '/horometros', etiqueta: 'Horómetros', icono: Gauge },
   { to: '/catalogos', etiqueta: 'Catálogos', icono: BookOpen },
-  { to: '/ajustes', etiqueta: 'Ajustes', icono: Settings }
+  { to: '/usuarios', etiqueta: 'Usuarios', icono: Users, admin: true },
+  { to: '/ajustes', etiqueta: 'Ajustes', icono: Settings, admin: true }
 ]
 
-export function Layout({ sistema }: { sistema: EstadoSistema }) {
+export function Layout({ sistema, sesion, onCerrarSesion }: { sistema: EstadoSistema; sesion: Sesion; onCerrarSesion: () => void }) {
+  const [cambiandoClave, setCambiandoClave] = useState(false)
   return (
     <div className="flex h-full">
       <aside className="flex w-60 shrink-0 flex-col bg-slate-900 text-slate-300">
@@ -26,7 +30,7 @@ export function Layout({ sistema }: { sistema: EstadoSistema }) {
           </div>
         </div>
         <nav className="flex-1 space-y-0.5 px-3">
-          {NAV.map(({ to, etiqueta, icono: Icono, fin }) => (
+          {NAV.filter((n) => !n.admin || sesion.rol === 'admin').map(({ to, etiqueta, icono: Icono, fin }) => (
             <NavLink
               key={to}
               to={to}
@@ -47,16 +51,36 @@ export function Layout({ sistema }: { sistema: EstadoSistema }) {
             </NavLink>
           ))}
         </nav>
-        <div className="m-3 flex items-start gap-2 rounded-lg bg-slate-800/60 px-3 py-2.5 text-xs">
-          <Database className="mt-0.5 size-3.5 shrink-0 text-emerald-400" />
-          <div className="min-w-0">
-            <div className="font-medium text-slate-200">{sistema.modo === 'embebido' ? 'Base de datos local' : 'Servidor externo'}</div>
-            <div className="truncate text-slate-500" title={sistema.detalle}>
-              {sistema.detalle}
+        <div className="m-3 space-y-2">
+          <div className="rounded-lg bg-slate-800/60 px-3 py-2.5 text-xs">
+            <div className="flex items-center gap-2">
+              <UserRound className="size-3.5 shrink-0 text-amber-400" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium text-slate-200">{sesion.nombre}</div>
+                <div className="text-slate-500">{ETIQUETA_ROL[sesion.rol]}</div>
+              </div>
+            </div>
+            <div className="mt-2 flex gap-1">
+              <button onClick={() => setCambiandoClave(true)} className="flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 hover:bg-slate-700 hover:text-white" title="Cambiar mi contraseña">
+                <KeyRound className="size-3.5" /> Clave
+              </button>
+              <button onClick={onCerrarSesion} className="flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 hover:bg-slate-700 hover:text-white">
+                <LogOut className="size-3.5" /> Salir
+              </button>
+            </div>
+          </div>
+          <div className="flex items-start gap-2 rounded-lg bg-slate-800/60 px-3 py-2.5 text-xs">
+            {sistema.modo === 'embebido' ? <Database className="mt-0.5 size-3.5 shrink-0 text-emerald-400" /> : <Cloud className="mt-0.5 size-3.5 shrink-0 text-sky-400" />}
+            <div className="min-w-0">
+              <div className="font-medium text-slate-200">{sistema.modo === 'embebido' ? 'Base de datos local' : 'Servidor del taller'}</div>
+              <div className="truncate text-slate-500" title={sistema.detalle}>
+                {sistema.detalle}
+              </div>
             </div>
           </div>
         </div>
       </aside>
+      {cambiandoClave && <CambiarPasswordModal onCerrar={() => setCambiandoClave(false)} />}
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1400px] px-8 py-7">
           <Outlet />

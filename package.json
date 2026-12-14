@@ -1,7 +1,7 @@
 {
   "name": "mantenimiento-equipos-pesados",
   "productName": "Taller Equipos Pesados",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Registro, control y trazabilidad de mantenimientos y reparaciones de maquinaria pesada",
   "type": "module",
   "main": "./out/main/index.js",

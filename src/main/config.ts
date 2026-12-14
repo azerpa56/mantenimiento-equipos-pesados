@@ -10,9 +10,12 @@ export interface Config {
   modo: ModoBaseDatos
   embebido: { puerto: number; password: string }
   externo: ConfigExterno | null
+  /** false solo en la primera ejecución, hasta elegir base local o servidor. */
+  configurado: boolean
 }
 
-interface ConfigArchivo extends Omit<Config, 'externo'> {
+interface ConfigArchivo extends Omit<Config, 'externo' | 'configurado'> {
+  configurado?: boolean
   externo: (Omit<ConfigExterno, 'password'> & { password?: string; passwordCifrado?: string }) | null
 }
 
@@ -22,16 +25,16 @@ function porDefecto(): Config {
   return {
     modo: 'embebido',
     embebido: { puerto: 54329, password: randomBytes(18).toString('base64url') },
-    externo: null
+    externo: null,
+    configurado: false
   }
 }
 
+let pendiente: Config | null = null
+
 export function leerConfig(): Config {
-  if (!existsSync(ruta())) {
-    const c = porDefecto()
-    guardarConfig(c)
-    return c
-  }
+  // Primera ejecución: no se escribe nada hasta que el usuario elige (pantalla de bienvenida).
+  if (!existsSync(ruta())) return (pendiente ??= porDefecto())
   const a = JSON.parse(readFileSync(ruta(), 'utf8')) as ConfigArchivo
   let externo: ConfigExterno | null = null
   if (a.externo) {
@@ -43,7 +46,8 @@ export function leerConfig(): Config {
         : (password ?? '')
     }
   }
-  return { modo: a.modo, embebido: a.embebido, externo }
+  // Configs anteriores a la pantalla de bienvenida no tienen el campo: ya estaban configuradas.
+  return { modo: a.modo, embebido: a.embebido, externo, configurado: a.configurado ?? true }
 }
 
 export function guardarConfig(c: Config): void {
@@ -54,7 +58,7 @@ export function guardarConfig(c: Config): void {
       ? { ...resto, passwordCifrado: safeStorage.encryptString(password).toString('base64') }
       : { ...resto, password }
   }
-  const a: ConfigArchivo = { modo: c.modo, embebido: c.embebido, externo }
+  const a: ConfigArchivo = { modo: c.modo, embebido: c.embebido, externo, configurado: c.configurado }
   writeFileSync(ruta(), JSON.stringify(a, null, 2), 'utf8')
 }
 

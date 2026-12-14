@@ -16,6 +16,9 @@ extraResources:
   - from: build/vcredist
     to: app/node_modules/@embedded-postgres/windows-x64/native/bin
     filter: ["*.dll"]
+  # Servidor del taller y admin inicial (no está en git: ver build/instalacion.example.json).
+  - from: build/instalacion.json
+    to: instalacion.json
 win:
   target:
     - target: nsis

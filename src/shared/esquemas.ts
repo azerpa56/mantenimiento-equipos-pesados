@@ -1,7 +1,7 @@
 // Validaciones compartidas: el renderer las usa para mostrar errores por campo
 // y el proceso principal las vuelve a aplicar antes de tocar la base de datos.
 import { z } from 'zod'
-import { EJECUCIONES, FASES, FLOTAS, PRIORIDADES, SISTEMAS, TIPOS_OT } from './dominio'
+import { EJECUCIONES, FASES, FLOTAS, PRIORIDADES, ROLES, SISTEMAS, TIPOS_OT } from './dominio'
 
 const vacio = (v: unknown) => v == null || (typeof v === 'string' && v.trim() === '')
 
@@ -224,6 +224,30 @@ export const manoObraSchema = z.object({
   horas: num(n().positive('Debe ser mayor que 0').max(24, 'Máximo 24 h por registro')),
   descripcion: textoOpt(300)
 })
+
+// ---------- Usuarios ----------
+
+const nombreUsuario = texto(40)
+  .transform((s) => s.toLowerCase())
+  .refine((s) => /^[a-z0-9._-]+$/.test(s), 'Solo letras, números, punto, guion y guion bajo (sin espacios)')
+const clave = z.string({ error: 'Requerido' }).min(6, 'Mínimo 6 caracteres').max(200)
+
+export const loginSchema = z.object({ usuario: texto(40).transform((s) => s.toLowerCase()), password: z.string().min(1, 'Requerido') })
+
+export const usuarioSchema = z.object({
+  usuario: nombreUsuario,
+  nombre: texto(100),
+  rol: z.enum(ROLES, { error: 'Seleccione el rol' }),
+  activo: bool.default(true),
+  // Obligatoria al crear; al editar, vacía = no cambiar.
+  password: z.preprocess((v) => (vacio(v) ? null : v), clave.nullable())
+})
+
+export const cambiarPasswordSchema = z
+  .object({ actual: z.string().min(1, 'Requerido'), nueva: clave, repetir: z.string() })
+  .superRefine((d, ctx) => {
+    if (d.nueva !== d.repetir) ctx.addIssue({ code: 'custom', path: ['repetir'], message: 'No coincide con la nueva contraseña' })
+  })
 
 // ---------- Configuración ----------
 

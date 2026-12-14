@@ -381,4 +381,30 @@ export interface EstadoSistema {
   modo: ModoBaseDatos
   detalle: string
   error?: string
+  /** Primera ejecución: todavía no se eligió base local o servidor. */
+  pendiente?: boolean
 }
+
+/** Datos que trae el instalador (build/instalacion.json), sin contraseñas. */
+export interface InfoInstalacion {
+  servidor: { nombre: string; host: string; puerto: number } | null
+}
+
+// ---------- Usuarios ----------
+
+export const ROLES = ['admin', 'usuario'] as const
+export type Rol = (typeof ROLES)[number]
+export const ETIQUETA_ROL: Record<Rol, string> = { admin: 'Administrador', usuario: 'Usuario' }
+
+export interface Usuario {
+  id: number
+  usuario: string
+  nombre: string
+  rol: Rol
+  activo: boolean
+  ultimo_acceso: Date | null
+  creado_en: Date
+}
+
+export type Sesion = Pick<Usuario, 'id' | 'usuario' | 'nombre' | 'rol'>
+

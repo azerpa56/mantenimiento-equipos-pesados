@@ -1,0 +1,16 @@
+{
+  "servidor": {
+    "nombre": "Servidor del taller",
+    "host": "IP-O-DOMINIO",
+    "puerto": 5432,
+    "baseDatos": "postgres",
+    "usuario": "USUARIO",
+    "password": "CONTRASEÑA",
+    "ssl": false
+  },
+  "admin": {
+    "usuario": "admin",
+    "nombre": "Administrador",
+    "password": "CONTRASEÑA-DEL-ADMIN"
+  }
+}

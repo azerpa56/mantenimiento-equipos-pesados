@@ -4,8 +4,10 @@ import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'ele
 import { configExternoSchema } from '@shared/esquemas'
 import type { ModoBaseDatos } from '@shared/dominio'
 import { carpetaDatosEmbebidos, guardarConfig, leerConfig } from './config'
-import { iniciarBaseDatos, probarExterno } from './db/conexion'
-import { traducirError, type Resultado } from './errores'
+import { iniciarBaseDatos, probarExterno, reintentarArranque } from './db/conexion'
+import { ReglaNegocio, traducirError, type Resultado } from './errores'
+import { infoInstalacion, leerInstalacion } from './instalacion'
+import * as usuarios from './servicios/usuarios'
 import { categorias, frentes, personal, repuestos, type Datos } from './servicios/catalogos'
 import * as equipos from './servicios/equipos'
 import * as horometros from './servicios/horometros'
@@ -34,8 +36,28 @@ export const handlers = {
       if (d.password === '********' && c.externo) d.password = c.externo.password
       return probarExterno(d)
     },
-    guardarConfig: (a: { modo: ModoBaseDatos; puertoEmbebido: number; externo: Datos | null }) => {
+    /** Qué servidor trae el instalador (sin contraseña), para la pantalla de bienvenida. */
+    instalacion: () => infoInstalacion(),
+    /** Primera ejecución: base local o el servidor que trae el instalador. */
+    configurarInicial: (a: { modo: ModoBaseDatos }) => {
       const c = leerConfig()
+      const servidor = leerInstalacion().servidor
+      if (a.modo === 'externo') {
+        if (!servidor) throw new ReglaNegocio('Este instalador no trae un servidor configurado.')
+        const { nombre: _, ...x } = servidor
+        c.externo = x
+        c.modo = 'externo'
+      } else c.modo = 'embebido'
+      c.configurado = true
+      guardarConfig(c)
+      return reintentarArranque()
+    },
+    guardarConfig: async (a: { modo: ModoBaseDatos; puertoEmbebido: number; externo: Datos | null }) => {
+      // Con la base funcionando, solo un admin cambia la conexión. Si no conecta, cualquiera puede arreglarla.
+      if ((await iniciarBaseDatos()).listo && usuarios.sesionActual()?.rol !== 'admin')
+        throw new ReglaNegocio('Solo un administrador puede cambiar la conexión a la base de datos.')
+      const c = leerConfig()
+      c.configurado = true
       c.modo = a.modo === 'externo' ? 'externo' : 'embebido'
       const puerto = Number(a.puertoEmbebido)
       if (Number.isInteger(puerto) && puerto > 1024 && puerto < 65536) c.embebido.puerto = puerto
@@ -53,6 +75,16 @@ export const handlers = {
       app.quit()
     },
     abrirCarpetaDatos: () => shell.openPath(carpetaDatosEmbebidos())
+  },
+  auth: {
+    sesion: () => usuarios.sesionActual(),
+    iniciar: usuarios.iniciar,
+    cerrar: () => usuarios.cerrar(),
+    cambiarPassword: usuarios.cambiarMiPassword
+  },
+  usuarios: {
+    listar: () => usuarios.listar(),
+    guardar: usuarios.guardar
   },
   categorias,
   frentes,
@@ -122,6 +154,10 @@ export function registrarIpc(): void {
     const [m, f] = ruta.split('.')
     const fn = (handlers as Record<string, Record<string, Fn>>)[m]?.[f]
     if (!fn) return { ok: false, error: `Operación desconocida: ${ruta}` }
+    // Control de acceso: sin sesión solo "sistema" (arranque/conexión) y "auth".
+    const s = usuarios.sesionActual()
+    if (!s && m !== 'sistema' && m !== 'auth') return { ok: false, error: 'La sesión terminó. Vuelva a iniciar sesión.', campos: { _sesion: '1' } }
+    if (m === 'usuarios' && s?.rol !== 'admin') return { ok: false, error: 'Solo un administrador puede gestionar usuarios.' }
     try {
       return { ok: true, data: await fn(arg as never, e) }
     } catch (err) {
